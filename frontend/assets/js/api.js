@@ -1,0 +1,1 @@
+// Cliente API: fetch wrappers, interceptors, manejo de errores

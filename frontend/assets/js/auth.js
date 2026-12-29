@@ -1,0 +1,1 @@
+// Utilidades de autenticación frontend: token, login state, guards

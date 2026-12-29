@@ -1,0 +1,1 @@
+# Endpoints de gestión de barberos: CRUD, horarios, disponibilidad

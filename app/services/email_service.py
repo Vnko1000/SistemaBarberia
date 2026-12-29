@@ -1,0 +1,1 @@
+# Servicio de envío de emails: confirmaciones, recordatorios, notificaciones

@@ -1,0 +1,1 @@
+# Esquemas de citas: request/response para crear, actualizar, listar

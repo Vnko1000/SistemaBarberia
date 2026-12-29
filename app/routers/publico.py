@@ -1,0 +1,1 @@
+# Endpoints públicos: info de la barbería, servicios visibles, disponibilidad

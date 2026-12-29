@@ -1,0 +1,1 @@
+# Endpoints de citas: crear, listar, cancelar, reprogramar (cliente y barbero)

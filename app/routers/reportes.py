@@ -1,0 +1,1 @@
+# Endpoints de reportes: métricas, ocupaciones, ingresos, exportar

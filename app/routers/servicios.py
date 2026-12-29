@@ -1,0 +1,1 @@
+# Endpoints de servicios: CRUD, categorías, precios

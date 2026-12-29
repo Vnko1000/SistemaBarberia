@@ -1,0 +1,1 @@
+# Endpoints de autenticación: login, register, refresh token, logout

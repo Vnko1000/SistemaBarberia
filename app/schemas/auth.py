@@ -1,0 +1,1 @@
+# Esquemas de autenticación: login, register, token, user response
