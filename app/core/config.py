@@ -1,10 +1,13 @@
 from pathlib import Path
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
+# Apunta siempre a: C:\Users\veraj\Documents\SistemaBarberia\SistemaBarberia
+BASE_DIR = Path(__file__).resolve().parent.parent.parent
+
 
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(
-        env_file=".env",
+        env_file=BASE_DIR / ".env",
         env_file_encoding="utf-8",
         extra="ignore",
     )
@@ -23,7 +26,7 @@ class Settings(BaseSettings):
     SMTP_PASS: str = ""
 
     # Almacenamiento privado de comprobantes (RN06)
-    UPLOAD_DIR: Path = Path("uploads/comprobantes")
+    UPLOAD_DIR: Path = BASE_DIR / "uploads" / "comprobantes"
     MAX_UPLOAD_MB: int = 2
 
 
