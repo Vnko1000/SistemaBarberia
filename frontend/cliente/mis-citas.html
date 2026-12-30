@@ -1,1 +1,98 @@
-<!-- Página para ver y gestionar mis citas (cliente) -->
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Mis citas · JD Barber</title>
+  <link rel="stylesheet" href="/assets/css/styles.css" />
+</head>
+<body>
+  <main class="app-shell">
+    <header class="topbar">
+      <a class="brand" href="/cliente/agendar.html">
+        <span class="brand-mark" aria-hidden="true">
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none">
+            <path d="M5 6h4v9a3 3 0 0 1-3 3H5" stroke="#D4AF37" stroke-width="2" stroke-linecap="round"/>
+            <path d="M13 6h3a4 4 0 0 1 0 8h-3V6Z" stroke="#D4AF37" stroke-width="2" stroke-linejoin="round"/>
+          </svg>
+        </span>
+        <span>
+          <span class="brand-name">JD Barber</span>
+          <span class="brand-sub">Mis citas</span>
+        </span>
+      </a>
+      <nav class="nav-links">
+        <a class="btn btn-primary btn-sm" href="/cliente/agendar.html">+ Agendar</a>
+        <button class="btn btn-ghost btn-sm" type="button" onclick="logout()">Salir</button>
+      </nav>
+    </header>
+
+    <div id="pageAlert" class="alert hidden"></div>
+    <section id="citasContainer">
+      <div class="card empty-state">Cargando tus citas...</div>
+    </section>
+  </main>
+
+  <script src="/assets/js/api.js"></script>
+  <script src="/assets/js/auth.js"></script>
+  <script>
+    requireAuth(["CLIENTE"]);
+    const pageAlert = document.getElementById("pageAlert");
+
+    if (new URLSearchParams(window.location.search).get("created") === "1") {
+      showAlert(pageAlert, "Cita confirmada. Recuerda que el pago se realiza después del servicio.", "ok");
+    }
+
+    async function loadCitas() {
+      const container = document.getElementById("citasContainer");
+      try {
+        const citas = await apiRequest("/mis-citas");
+        if (!citas.length) {
+          container.innerHTML = `
+            <div class="card empty-state">
+              <p>Aún no tienes citas registradas.</p>
+              <a class="btn btn-primary" href="/cliente/agendar.html">Agendar mi primera cita</a>
+            </div>
+          `;
+          return;
+        }
+        container.innerHTML = "";
+        citas.forEach((c) => {
+          const card = document.createElement("article");
+          card.className = "cita-item";
+          card.innerHTML = `
+            <div class="cita-head">
+              <strong>${c.servicio_nombre || "Servicio"}</strong>
+              <span class="badge ${badgeClass(c.estado)}">${c.estado}</span>
+            </div>
+            <div class="summary-row"><span class="summary-label">Barbero</span><span class="summary-val">${c.barbero_nombre || "-"}</span></div>
+            <div class="summary-row"><span class="summary-label">Fecha y hora</span><span class="summary-val tabular">${formatDateTime(c.fecha_hora)}</span></div>
+            <div class="summary-row"><span class="summary-label">Modalidad</span><span class="summary-val">${c.es_domicilio ? `Domicilio (${c.direccion || ""})` : "En el local"}</span></div>
+            <div class="summary-row"><span class="summary-label">Valor</span><span class="summary-val tabular" style="color: var(--accent);">${formatCOP(c.precio)}</span></div>
+            ${c.metodo_pago ? `<div class="summary-row"><span class="summary-label">Pago</span><span class="summary-val">${c.metodo_pago}</span></div>` : ""}
+            ${c.estado === "CONFIRMADA" ? `<div class="cita-actions"><button class="btn btn-danger btn-sm" type="button" data-id="${c.id}">Cancelar cita</button></div>` : ""}
+          `;
+          const cancelBtn = card.querySelector("[data-id]");
+          if (cancelBtn) cancelBtn.addEventListener("click", () => cancelarCita(c.id));
+          container.appendChild(card);
+        });
+      } catch (err) {
+        showAlert(pageAlert, err.message, "error");
+      }
+    }
+
+    async function cancelarCita(id) {
+      if (!confirm("¿Seguro que quieres cancelar esta cita?")) return;
+      try {
+        await apiRequest(`/citas/${id}/cancelar`, { method: "PATCH" });
+        showAlert(pageAlert, "Cita cancelada correctamente.", "ok");
+        loadCitas();
+      } catch (err) {
+        showAlert(pageAlert, err.message, "error");
+      }
+    }
+
+    loadCitas();
+  </script>
+</body>
+</html>

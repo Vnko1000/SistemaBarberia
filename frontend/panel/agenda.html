@@ -1,1 +1,461 @@
-<!-- Panel barbero/admin: vista de agenda y gestión de citas -->
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Agenda · Panel JD Barber</title>
+  <link rel="stylesheet" href="/assets/css/styles.css" />
+</head>
+<body>
+  <main class="app-shell-wide">
+    <header class="topbar">
+      <a class="brand" href="/panel/agenda.html">
+        <span class="brand-mark" aria-hidden="true">
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none">
+            <path d="M5 6h4v9a3 3 0 0 1-3 3H5" stroke="#D4AF37" stroke-width="2" stroke-linecap="round"/>
+            <path d="M13 6h3a4 4 0 0 1 0 8h-3V6Z" stroke="#D4AF37" stroke-width="2" stroke-linejoin="round"/>
+          </svg>
+        </span>
+        <span>
+          <span class="brand-name">JD Barber</span>
+          <span class="brand-sub" id="panelUser">Panel operativo</span>
+        </span>
+      </a>
+      <nav class="nav-links">
+        <a class="btn btn-ghost btn-sm active" href="/panel/agenda.html">Agenda</a>
+        <a class="btn btn-ghost btn-sm" href="/panel/servicios.html">Servicios</a>
+        <a class="btn btn-ghost btn-sm" href="/panel/reportes.html">Reportes</a>
+        <button class="btn btn-ghost btn-sm" type="button" onclick="logout()">Salir</button>
+      </nav>
+    </header>
+
+    <div id="pageAlert" class="alert hidden"></div>
+
+    <div class="toolbar">
+      <div class="switch-wrap" id="domicilioWrap">
+        <input class="switch" type="checkbox" id="domicilioSwitch" />
+        <label for="domicilioSwitch" id="domicilioLabel">Servicio a domicilio</label>
+      </div>
+      <div class="nav-links">
+        <input class="input tabular" id="filtroFecha" type="date" style="width: auto; min-height: 40px;" />
+        <select class="select" id="filtroEstado" style="width: auto; min-height: 40px;">
+          <option value="">Todos los estados</option>
+          <option value="CONFIRMADA">Confirmada</option>
+          <option value="COMPLETADA">Completada</option>
+          <option value="CANCELADA">Cancelada</option>
+        </select>
+        <button class="btn btn-primary btn-sm" type="button" id="openWalkinBtn">+ Turno Walk-in</button>
+      </div>
+    </div>
+
+    <section class="kpi-grid">
+      <div class="kpi-card">
+        <div class="kpi-label">Citas hoy</div>
+        <div class="kpi-value tabular" id="kpiHoy">0</div>
+      </div>
+      <div class="kpi-card">
+        <div class="kpi-label">Pendientes de cobro</div>
+        <div class="kpi-value tabular" id="kpiPendientes">0</div>
+      </div>
+      <div class="kpi-card">
+        <div class="kpi-label">Ingresos completados</div>
+        <div class="kpi-value tabular kpi-accent" id="kpiIngresos">$0</div>
+      </div>
+    </section>
+
+    <section id="citasContainer">
+      <div class="card empty-state">Cargando agenda...</div>
+    </section>
+  </main>
+
+  <!-- Modal Turno Presencial / Walk-in -->
+  <div class="modal-backdrop hidden" id="walkinModal">
+    <div class="modal-card">
+      <div class="modal-head">
+        <h2>Nuevo turno presencial (Walk-in)</h2>
+        <button class="btn btn-ghost btn-sm" type="button" id="closeWalkinBtn">✕</button>
+      </div>
+      <div id="walkinAlert" class="alert hidden"></div>
+      <form id="walkinForm">
+        <div class="field hidden" id="walkinBarberoField">
+          <label for="wBarbero">Barbero</label>
+          <select class="select" id="wBarbero"></select>
+        </div>
+        <div class="field">
+          <label for="wNombre">Nombre del cliente</label>
+          <input class="input" id="wNombre" type="text" required minlength="2" placeholder="Sin exigir correo ni clave" />
+        </div>
+        <div class="field">
+          <label for="wTelefono">Teléfono</label>
+          <input class="input" id="wTelefono" type="tel" required minlength="7" placeholder="3001234567" />
+        </div>
+        <div class="field">
+          <label for="wServicio">Servicio</label>
+          <select class="select" id="wServicio" required></select>
+        </div>
+        <div class="row-2">
+          <div class="field">
+            <label for="wFecha">Fecha</label>
+            <input class="input tabular" id="wFecha" type="date" required />
+          </div>
+          <div class="field">
+            <label for="wHora">Hora</label>
+            <input class="input tabular" id="wHora" type="time" required />
+          </div>
+        </div>
+        <div class="field">
+          <label><input type="checkbox" id="wDomicilio" /> A domicilio</label>
+        </div>
+        <div class="field hidden" id="wDirField">
+          <label for="wDireccion">Dirección</label>
+          <input class="input" id="wDireccion" type="text" placeholder="Barrio, calle, número" />
+        </div>
+        <button class="btn btn-primary btn-block" type="submit">Registrar turno</button>
+      </form>
+    </div>
+  </div>
+
+  <!-- Modal Completar y Cobrar -->
+  <div class="modal-backdrop hidden" id="cobroModal">
+    <div class="modal-card">
+      <div class="modal-head">
+        <h2>Completar y cobrar cita</h2>
+        <button class="btn btn-ghost btn-sm" type="button" id="closeCobroBtn">✕</button>
+      </div>
+      <div id="cobroAlert" class="alert hidden"></div>
+      <form id="cobroForm">
+        <input type="hidden" id="cobroCitaId" />
+        <div class="field">
+          <label for="cobroMetodo">Método de pago</label>
+          <select class="select" id="cobroMetodo" required>
+            <option value="EFECTIVO">Efectivo</option>
+            <option value="TRANSFERENCIA">Transferencia</option>
+          </select>
+        </div>
+        <div class="field hidden" id="cobroFileField">
+          <label for="cobroFile">Comprobante (opcional · JPG, PNG, WEBP máx. 2 MB)</label>
+          <input class="input" id="cobroFile" type="file" accept="image/jpeg,image/png,image/webp" />
+        </div>
+        <button class="btn btn-primary btn-block" type="submit">Marcar como COMPLETADA</button>
+      </form>
+    </div>
+  </div>
+
+  <!-- Modal Subir / Ver Comprobante -->
+  <div class="modal-backdrop hidden" id="comprobanteModal">
+    <div class="modal-card">
+      <div class="modal-head">
+        <h2>Comprobante de transferencia</h2>
+        <button class="btn btn-ghost btn-sm" type="button" id="closeCompBtn">✕</button>
+      </div>
+      <div id="compAlert" class="alert hidden"></div>
+      <div id="compImageWrap" style="text-align:center; margin-bottom: 14px;"></div>
+      <form id="compUploadForm">
+        <input type="hidden" id="compCitaId" />
+        <div class="field">
+          <label for="compFile">Adjuntar o reemplazar comprobante (JPG, PNG, WEBP máx. 2 MB)</label>
+          <input class="input" id="compFile" type="file" accept="image/jpeg,image/png,image/webp" required />
+        </div>
+        <button class="btn btn-primary btn-block" type="submit">Guardar comprobante</button>
+      </form>
+    </div>
+  </div>
+
+  <script src="/assets/js/api.js"></script>
+  <script src="/assets/js/auth.js"></script>
+  <script>
+    const currentUser = requireAuth(["BARBERO", "ADMIN"]);
+    let currentBarberoId = currentUser?.barbero_id || null;
+    let serviciosCache = [];
+    let barberosCache = [];
+    let currentBlobUrl = null;
+
+    const pageAlert = document.getElementById("pageAlert");
+    const filtroFecha = document.getElementById("filtroFecha");
+    const filtroEstado = document.getElementById("filtroEstado");
+    const today = todayLocalISO();
+    filtroFecha.value = today;
+    document.getElementById("wFecha").value = today;
+
+    if (currentUser) {
+      document.getElementById("panelUser").textContent = `${currentUser.nombre} · ${currentUser.rol}`;
+    }
+
+    async function init() {
+      if (currentUser?.rol === "ADMIN") {
+        document.getElementById("domicilioWrap").classList.add("hidden");
+        document.getElementById("walkinBarberoField").classList.remove("hidden");
+        barberosCache = await apiRequest("/publico/barberos");
+        const sel = document.getElementById("wBarbero");
+        sel.innerHTML = barberosCache
+          .map((b) => `<option value="${b.id}">${b.nombre_artistico}</option>`)
+          .join("");
+        sel.addEventListener("change", () => loadServiciosForWalkin(Number(sel.value)));
+        if (barberosCache.length) loadServiciosForWalkin(barberosCache[0].id);
+      } else {
+        const me = await apiRequest("/auth/me");
+        currentBarberoId = me.barbero_id;
+        const barberos = await apiRequest("/publico/barberos");
+        const mine = barberos.find((b) => b.id === currentBarberoId);
+        const sw = document.getElementById("domicilioSwitch");
+        if (mine) {
+          sw.checked = Boolean(mine.domicilio_activo);
+          updateDomLabel(sw.checked);
+        }
+        loadServiciosForWalkin(currentBarberoId);
+      }
+      loadCitas();
+    }
+
+    function updateDomLabel(active) {
+      document.getElementById("domicilioLabel").textContent = active
+        ? "Domicilio ACTIVO"
+        : "Domicilio PAUSADO";
+    }
+
+    document.getElementById("domicilioSwitch").addEventListener("change", async (e) => {
+      const nextVal = e.target.checked;
+      try {
+        const res = await apiRequest("/barbero/domicilio", {
+          method: "PATCH",
+          body: JSON.stringify({ domicilio_activo: nextVal }),
+        });
+        updateDomLabel(res.domicilio_activo);
+        showAlert(
+          pageAlert,
+          res.domicilio_activo
+            ? "Servicio a domicilio activado en la agenda pública."
+            : "Servicio a domicilio pausado (las citas ya confirmadas se mantienen).",
+          "ok"
+        );
+      } catch (err) {
+        e.target.checked = !nextVal;
+        showAlert(pageAlert, err.message, "error");
+      }
+    });
+
+    async function loadServiciosForWalkin(barberoId) {
+      const sel = document.getElementById("wServicio");
+      try {
+        const query = currentUser?.rol === "ADMIN" ? `?barbero_id=${barberoId}` : "";
+        serviciosCache = await apiRequest(`/servicios${query}`);
+        const activos = serviciosCache.filter((s) => s.activo);
+        sel.innerHTML = activos
+          .map((s) => `<option value="${s.id}">${s.nombre} — ${formatCOP(s.precio)} (${s.duracion_min} min)</option>`)
+          .join("");
+      } catch (err) {
+        showAlert(pageAlert, err.message, "error");
+      }
+    }
+
+    async function loadCitas() {
+      const container = document.getElementById("citasContainer");
+      const params = new URLSearchParams();
+      if (filtroFecha.value) {
+        params.set("fecha_inicio", filtroFecha.value);
+        params.set("fecha_fin", filtroFecha.value);
+      }
+      if (filtroEstado.value) params.set("estado", filtroEstado.value);
+
+      try {
+        const citas = await apiRequest(`/citas?${params.toString()}`);
+        document.getElementById("kpiHoy").textContent = citas.length;
+        document.getElementById("kpiPendientes").textContent = citas.filter((c) => c.estado === "CONFIRMADA").length;
+        const ingresos = citas
+          .filter((c) => c.estado === "COMPLETADA")
+          .reduce((acc, c) => acc + Number(c.precio || 0), 0);
+        document.getElementById("kpiIngresos").textContent = formatCOP(ingresos);
+
+        if (!citas.length) {
+          container.innerHTML = `<div class="card empty-state">No hay citas para el filtro seleccionado.</div>`;
+          return;
+        }
+        container.innerHTML = "";
+        citas.forEach((c) => {
+          const isWalkin = c.cliente_usuario_id === null;
+          const card = document.createElement("article");
+          card.className = "cita-item";
+          card.innerHTML = `
+            <div class="cita-head">
+              <div>
+                <strong>${c.cliente_nombre || c.nombre_invitado || "Cliente"}</strong>
+                ${isWalkin ? `<span class="badge badge-gold" style="margin-left:6px;">Walk-in</span>` : ""}
+              </div>
+              <span class="badge ${badgeClass(c.estado)}">${c.estado}</span>
+            </div>
+            <div class="summary-row"><span class="summary-label">Servicio</span><span class="summary-val">${c.servicio_nombre || "-"}</span></div>
+            <div class="summary-row"><span class="summary-label">Horario</span><span class="summary-val tabular">${formatDateTime(c.fecha_hora)}</span></div>
+            <div class="summary-row"><span class="summary-label">Teléfono</span><span class="summary-val tabular">${c.cliente_telefono || c.telefono_invitado || "-"}</span></div>
+            <div class="summary-row"><span class="summary-label">Modalidad</span><span class="summary-val">${c.es_domicilio ? `Domicilio (${c.direccion || ""})` : "En el local"}</span></div>
+            <div class="summary-row"><span class="summary-label">Valor</span><span class="summary-val tabular" style="color:var(--accent);">${formatCOP(c.precio)}</span></div>
+            ${c.metodo_pago ? `<div class="summary-row"><span class="summary-label">Pago</span><span class="summary-val">${c.metodo_pago}</span></div>` : ""}
+            <div class="cita-actions">
+              ${c.estado === "CONFIRMADA" ? `
+                <button class="btn btn-ok btn-sm" type="button" data-action="completar">Completar / Cobrar</button>
+                <button class="btn btn-danger btn-sm" type="button" data-action="cancelar">Cancelar</button>
+              ` : ""}
+              ${c.estado === "COMPLETADA" && c.metodo_pago === "TRANSFERENCIA" ? `
+                <button class="btn btn-ghost btn-sm" type="button" data-action="comprobante">
+                  ${c.tiene_comprobante ? "Ver / reemplazar comprobante" : "Subir comprobante"}
+                </button>
+              ` : ""}
+            </div>
+          `;
+          const btnOk = card.querySelector("[data-action='completar']");
+          const btnCan = card.querySelector("[data-action='cancelar']");
+          const btnComp = card.querySelector("[data-action='comprobante']");
+          if (btnOk) btnOk.addEventListener("click", () => openCobroModal(c.id));
+          if (btnCan) btnCan.addEventListener("click", () => cancelarCita(c.id));
+          if (btnComp) btnComp.addEventListener("click", () => openCompModal(c));
+          container.appendChild(card);
+        });
+      } catch (err) {
+        showAlert(pageAlert, err.message, "error");
+      }
+    }
+
+    filtroFecha.addEventListener("change", loadCitas);
+    filtroEstado.addEventListener("change", loadCitas);
+
+    async function cancelarCita(id) {
+      if (!confirm("¿Cancelar esta cita?")) return;
+      try {
+        await apiRequest(`/citas/${id}/estado`, {
+          method: "PATCH",
+          body: JSON.stringify({ estado: "CANCELADA" }),
+        });
+        showAlert(pageAlert, "Cita cancelada.", "ok");
+        loadCitas();
+      } catch (err) {
+        showAlert(pageAlert, err.message, "error");
+      }
+    }
+
+    // Walk-in Modal
+    const walkinModal = document.getElementById("walkinModal");
+    document.getElementById("openWalkinBtn").addEventListener("click", () => walkinModal.classList.remove("hidden"));
+    document.getElementById("closeWalkinBtn").addEventListener("click", () => walkinModal.classList.add("hidden"));
+    document.getElementById("wDomicilio").addEventListener("change", (e) => {
+      document.getElementById("wDirField").classList.toggle("hidden", !e.target.checked);
+    });
+
+    document.getElementById("walkinForm").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const alertEl = document.getElementById("walkinAlert");
+      hideAlert(alertEl);
+      const esDom = document.getElementById("wDomicilio").checked;
+      const body = {
+        servicio_id: Number(document.getElementById("wServicio").value),
+        fecha_hora: `${document.getElementById("wFecha").value}T${document.getElementById("wHora").value}:00-05:00`,
+        nombre_invitado: document.getElementById("wNombre").value.trim(),
+        telefono_invitado: document.getElementById("wTelefono").value.trim(),
+        es_domicilio: esDom,
+        direccion: esDom ? document.getElementById("wDireccion").value.trim() : null,
+      };
+      if (currentUser?.rol === "ADMIN") {
+        body.barbero_id = Number(document.getElementById("wBarbero").value);
+      }
+      try {
+        await apiRequest("/barbero/citas/manual", {
+          method: "POST",
+          body: JSON.stringify(body),
+        });
+        walkinModal.classList.add("hidden");
+        document.getElementById("walkinForm").reset();
+        document.getElementById("wFecha").value = today;
+        showAlert(pageAlert, "Turno walk-in registrado en estado CONFIRMADA.", "ok");
+        loadCitas();
+      } catch (err) {
+        showAlert(alertEl, err.message, "error");
+      }
+    });
+
+    // Cobro Modal
+    const cobroModal = document.getElementById("cobroModal");
+    function openCobroModal(citaId) {
+      document.getElementById("cobroCitaId").value = citaId;
+      document.getElementById("cobroMetodo").value = "EFECTIVO";
+      document.getElementById("cobroFileField").classList.add("hidden");
+      document.getElementById("cobroFile").value = "";
+      hideAlert(document.getElementById("cobroAlert"));
+      cobroModal.classList.remove("hidden");
+    }
+    document.getElementById("closeCobroBtn").addEventListener("click", () => cobroModal.classList.add("hidden"));
+    document.getElementById("cobroMetodo").addEventListener("change", (e) => {
+      document.getElementById("cobroFileField").classList.toggle("hidden", e.target.value !== "TRANSFERENCIA");
+    });
+
+    document.getElementById("cobroForm").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const alertEl = document.getElementById("cobroAlert");
+      hideAlert(alertEl);
+      const citaId = document.getElementById("cobroCitaId").value;
+      const metodo = document.getElementById("cobroMetodo").value;
+      const fileInput = document.getElementById("cobroFile");
+
+      try {
+        await apiRequest(`/citas/${citaId}/estado`, {
+          method: "PATCH",
+          body: JSON.stringify({ estado: "COMPLETADA", metodo_pago: metodo }),
+        });
+        if (metodo === "TRANSFERENCIA" && fileInput.files.length > 0) {
+          const fd = new FormData();
+          fd.append("cita_id", citaId);
+          fd.append("file", fileInput.files[0]);
+          await apiRequest("/comprobantes", { method: "POST", body: fd });
+        }
+        cobroModal.classList.add("hidden");
+        showAlert(pageAlert, "Cita marcada como COMPLETADA.", "ok");
+        loadCitas();
+      } catch (err) {
+        showAlert(alertEl, err.message, "error");
+      }
+    });
+
+    // Comprobante Modal
+    const compModal = document.getElementById("comprobanteModal");
+    async function openCompModal(cita) {
+      document.getElementById("compCitaId").value = cita.id;
+      document.getElementById("compFile").value = "";
+      hideAlert(document.getElementById("compAlert"));
+      const wrap = document.getElementById("compImageWrap");
+      if (currentBlobUrl) {
+        URL.revokeObjectURL(currentBlobUrl);
+        currentBlobUrl = null;
+      }
+      wrap.innerHTML = cita.tiene_comprobante ? "Cargando comprobante..." : `<p class="option-meta">Sin comprobante adjunto aún.</p>`;
+      compModal.classList.remove("hidden");
+
+      if (cita.tiene_comprobante && cita.comprobante_id) {
+        try {
+          const blob = await apiFetchBlob(`/comprobantes/${cita.comprobante_id}/imagen`);
+          currentBlobUrl = URL.createObjectURL(blob);
+          wrap.innerHTML = `<img class="receipt-preview" src="${currentBlobUrl}" alt="Comprobante de transferencia" />`;
+        } catch (err) {
+          wrap.innerHTML = `<p class="option-meta">${err.message}</p>`;
+        }
+      }
+    }
+    document.getElementById("closeCompBtn").addEventListener("click", () => compModal.classList.add("hidden"));
+
+    document.getElementById("compUploadForm").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const alertEl = document.getElementById("compAlert");
+      hideAlert(alertEl);
+      const fd = new FormData();
+      fd.append("cita_id", document.getElementById("compCitaId").value);
+      fd.append("file", document.getElementById("compFile").files[0]);
+      try {
+        await apiRequest("/comprobantes", { method: "POST", body: fd });
+        compModal.classList.add("hidden");
+        showAlert(pageAlert, "Comprobante guardado correctamente.", "ok");
+        loadCitas();
+      } catch (err) {
+        showAlert(alertEl, err.message, "error");
+      }
+    });
+
+    init();
+  </script>
+</body>
+</html>

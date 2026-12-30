@@ -8,7 +8,7 @@ from fastapi.staticfiles import StaticFiles
 from sqlalchemy import text
 from sqlalchemy.orm import Session
 
-from app.core.config import settings
+from app.core.config import BASE_DIR, settings
 from app.database import get_db
 from app.routers import auth, barbero, citas, comprobantes, publico, reportes, servicios
 
@@ -61,6 +61,6 @@ app.include_router(barbero.router)
 app.include_router(comprobantes.router)
 app.include_router(reportes.router)
 
-# Frontend estatico ligero (descomentar cuando las vistas esten listas):
+# Frontend estatico ligero servido desde /
 # NOTA DE SEGURIDAD (RN06): /uploads NUNCA se monta como archivos estaticos publicos.
-# app.mount("/", StaticFiles(directory="frontend", html=True), name="frontend")
+app.mount("/", StaticFiles(directory=BASE_DIR / "frontend", html=True), name="frontend")
