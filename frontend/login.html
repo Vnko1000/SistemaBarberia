@@ -1,1 +1,165 @@
-<!-- Página de login de usuarios -->
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Iniciar sesión · JD Barber</title>
+  <link rel="stylesheet" href="/assets/css/styles.css" />
+</head>
+<body>
+  <main class="app-shell">
+    <header class="topbar">
+      <a class="brand" href="/login.html">
+        <span class="brand-mark" aria-hidden="true">
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none">
+            <path d="M5 6h4v9a3 3 0 0 1-3 3H5" stroke="#D4AF37" stroke-width="2" stroke-linecap="round"/>
+            <path d="M13 6h3a4 4 0 0 1 0 8h-3V6Z" stroke="#D4AF37" stroke-width="2" stroke-linejoin="round"/>
+          </svg>
+        </span>
+        <span>
+          <span class="brand-name">JD Barber</span>
+          <span class="brand-sub">Agenda &amp; estudio</span>
+        </span>
+      </a>
+    </header>
+
+    <section class="card" id="loginCard">
+      <h1>Iniciar sesión</h1>
+      <p class="subtitle">Accede como cliente, barbero o administrador.</p>
+
+      <div id="loginAlert" class="alert hidden"></div>
+
+      <form id="loginForm">
+        <div class="field">
+          <label for="email">Correo electrónico</label>
+          <input class="input" id="email" type="email" required placeholder="tu@correo.com" autocomplete="email" />
+        </div>
+        <div class="field">
+          <label for="password">Contraseña</label>
+          <input class="input" id="password" type="password" required placeholder="••••••••" autocomplete="current-password" />
+        </div>
+        <button class="btn btn-primary btn-block" type="submit" id="loginBtn">Entrar</button>
+      </form>
+
+      <div class="link-row">
+        <button class="link" type="button" id="showForgotBtn">¿Olvidaste tu contraseña?</button>
+        <a class="link" href="/register.html">Crear cuenta</a>
+      </div>
+    </section>
+
+    <section class="card hidden" id="forgotCard">
+      <h1>Recuperar contraseña</h1>
+      <p class="subtitle">Solo aplica para correos electrónicos ya verificados.</p>
+
+      <div id="forgotAlert" class="alert hidden"></div>
+
+      <form id="forgotForm">
+        <div class="field">
+          <label for="forgotEmail">Correo electrónico</label>
+          <input class="input" id="forgotEmail" type="email" required placeholder="tu@correo.com" />
+        </div>
+        <button class="btn btn-primary btn-block" type="submit">Enviar token</button>
+      </form>
+
+      <hr class="divider" />
+
+      <form id="resetForm">
+        <div class="field">
+          <label for="resetToken">Token recibido</label>
+          <input class="input" id="resetToken" type="text" required placeholder="Pega el token temporal" />
+        </div>
+        <div class="field">
+          <label for="newPass">Nueva contraseña</label>
+          <input class="input" id="newPass" type="password" minlength="8" required placeholder="Mínimo 8 caracteres" />
+        </div>
+        <div class="field">
+          <label for="confirmNewPass">Confirmar nueva contraseña</label>
+          <input class="input" id="confirmNewPass" type="password" minlength="8" required placeholder="Repite tu contraseña" />
+        </div>
+        <button class="btn btn-ghost btn-block" type="submit">Restablecer contraseña</button>
+      </form>
+
+      <div class="link-row">
+        <button class="link" type="button" id="backLoginBtn">← Volver a iniciar sesión</button>
+      </div>
+    </section>
+  </main>
+
+  <script src="/assets/js/api.js"></script>
+  <script>
+    const loginCard = document.getElementById("loginCard");
+    const forgotCard = document.getElementById("forgotCard");
+    const loginAlert = document.getElementById("loginAlert");
+    const forgotAlert = document.getElementById("forgotAlert");
+
+    document.getElementById("showForgotBtn").addEventListener("click", () => {
+      loginCard.classList.add("hidden");
+      forgotCard.classList.remove("hidden");
+      hideAlert(forgotAlert);
+    });
+
+    document.getElementById("backLoginBtn").addEventListener("click", () => {
+      forgotCard.classList.add("hidden");
+      loginCard.classList.remove("hidden");
+      hideAlert(loginAlert);
+    });
+
+    document.getElementById("loginForm").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      hideAlert(loginAlert);
+      const btn = document.getElementById("loginBtn");
+      btn.disabled = true;
+      btn.textContent = "Ingresando...";
+
+      try {
+        const res = await apiRequest("/auth/login", {
+          method: "POST",
+          body: JSON.stringify({
+            email: document.getElementById("email").value.trim(),
+            password: document.getElementById("password").value,
+          }),
+        });
+        saveSession(res);
+        window.location.href = res.redirect_to || "/cliente/agendar.html";
+      } catch (err) {
+        showAlert(loginAlert, err.message, "error");
+      } finally {
+        btn.disabled = false;
+        btn.textContent = "Entrar";
+      }
+    });
+
+    document.getElementById("forgotForm").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      hideAlert(forgotAlert);
+      try {
+        const res = await apiRequest("/auth/forgot-password", {
+          method: "POST",
+          body: JSON.stringify({ email: document.getElementById("forgotEmail").value.trim() }),
+        });
+        showAlert(forgotAlert, res.message, "ok");
+      } catch (err) {
+        showAlert(forgotAlert, err.message, "error");
+      }
+    });
+
+    document.getElementById("resetForm").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      hideAlert(forgotAlert);
+      try {
+        const res = await apiRequest("/auth/reset-password", {
+          method: "POST",
+          body: JSON.stringify({
+            token: document.getElementById("resetToken").value.trim(),
+            new_password: document.getElementById("newPass").value,
+            confirm_password: document.getElementById("confirmNewPass").value,
+          }),
+        });
+        showAlert(forgotAlert, res.message + " Ya puedes iniciar sesión.", "ok");
+      } catch (err) {
+        showAlert(forgotAlert, err.message, "error");
+      }
+    });
+  </script>
+</body>
+</html>

@@ -4,7 +4,7 @@ from sqlalchemy import text
 from sqlalchemy.orm import Session
 
 from app.database import get_db
-
+from app.core.config import BASE_DIR 
 app = FastAPI(title="SistemaBarberia API", version="0.1.0")
 
 
@@ -25,4 +25,4 @@ def db_health_check(db: Session = Depends(get_db)):
 # ...
 
 # Servir el frontend ligero estático desde /
-# app.mount("/", StaticFiles(directory="frontend", html=True), name="frontend")
+app.mount("/", StaticFiles(directory=BASE_DIR/ "frontend", html=True), name="frontend")

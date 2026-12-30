@@ -1,1 +1,200 @@
-<!-- Panel admin: CRUD de servicios y categorías -->
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Servicios · Panel JD Barber</title>
+  <link rel="stylesheet" href="/assets/css/styles.css" />
+</head>
+<body>
+  <main class="app-shell-wide">
+    <header class="topbar">
+      <a class="brand" href="/panel/agenda.html">
+        <span class="brand-mark" aria-hidden="true">
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none">
+            <path d="M5 6h4v9a3 3 0 0 1-3 3H5" stroke="#D4AF37" stroke-width="2" stroke-linecap="round"/>
+            <path d="M13 6h3a4 4 0 0 1 0 8h-3V6Z" stroke="#D4AF37" stroke-width="2" stroke-linejoin="round"/>
+          </svg>
+        </span>
+        <span>
+          <span class="brand-name">JD Barber</span>
+          <span class="brand-sub">Servicios y tarifas</span>
+        </span>
+      </a>
+      <nav class="nav-links">
+        <a class="btn btn-ghost btn-sm" href="/panel/agenda.html">Agenda</a>
+        <a class="btn btn-ghost btn-sm active" href="/panel/servicios.html">Servicios</a>
+        <a class="btn btn-ghost btn-sm" href="/panel/reportes.html">Reportes</a>
+        <button class="btn btn-ghost btn-sm" type="button" onclick="logout()">Salir</button>
+      </nav>
+    </header>
+
+    <div id="pageAlert" class="alert hidden"></div>
+
+    <section class="card">
+      <h2 id="formTitle">Agregar servicio</h2>
+      <form id="servicioForm" style="margin-top: 12px;">
+        <input type="hidden" id="servicioId" />
+        <div class="field hidden" id="barberoField">
+          <label for="barberoId">Barbero</label>
+          <select class="select" id="barberoId"></select>
+        </div>
+        <div class="row-2">
+          <div class="field">
+            <label for="nombre">Nombre del servicio</label>
+            <input class="input" id="nombre" type="text" required minlength="2" placeholder="Ej. Corte + barba" />
+          </div>
+          <div class="field">
+            <label for="precio">Precio (COP)</label>
+            <input class="input tabular" id="precio" type="number" required min="0" step="500" placeholder="18000" />
+          </div>
+        </div>
+        <div class="row-2">
+          <div class="field">
+            <label for="duracion">Duración (minutos)</label>
+            <input class="input tabular" id="duracion" type="number" required min="5" max="480" placeholder="30" />
+          </div>
+          <div class="field" style="display:flex; align-items:flex-end; padding-bottom: 10px;">
+            <label><input type="checkbox" id="activo" checked /> Servicio activo</label>
+          </div>
+        </div>
+        <div class="nav-links">
+          <button class="btn btn-primary" type="submit" id="saveBtn">Guardar servicio</button>
+          <button class="btn btn-ghost hidden" type="button" id="cancelEditBtn">Cancelar edición</button>
+        </div>
+      </form>
+    </section>
+
+    <section class="card">
+      <h2>Catálogo registrado</h2>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Servicio</th>
+              <th>Precio</th>
+              <th>Duración</th>
+              <th>Estado</th>
+              <th>Acciones</th>
+            </tr>
+          </thead>
+          <tbody id="serviciosBody">
+            <tr><td colspan="5" class="empty-state">Cargando servicios...</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+  </main>
+
+  <script src="/assets/js/api.js"></script>
+  <script src="/assets/js/auth.js"></script>
+  <script>
+    const currentUser = requireAuth(["BARBERO", "ADMIN"]);
+    const pageAlert = document.getElementById("pageAlert");
+
+    async function init() {
+      if (currentUser?.rol === "ADMIN") {
+        document.getElementById("barberoField").classList.remove("hidden");
+        const barberos = await apiRequest("/publico/barberos");
+        document.getElementById("barberoId").innerHTML = barberos
+          .map((b) => `<option value="${b.id}">${b.nombre_artistico}</option>`)
+          .join("");
+      }
+      loadServicios();
+    }
+
+    async function loadServicios() {
+      const tbody = document.getElementById("serviciosBody");
+      try {
+        const list = await apiRequest("/servicios");
+        if (!list.length) {
+          tbody.innerHTML = `<tr><td colspan="5" class="empty-state">Aún no hay servicios creados.</td></tr>`;
+          return;
+        }
+        tbody.innerHTML = "";
+        list.forEach((s) => {
+          const tr = document.createElement("tr");
+          tr.innerHTML = `
+            <td><strong>${s.nombre}</strong></td>
+            <td class="tabular" style="color:var(--accent); font-weight:600;">${formatCOP(s.precio)}</td>
+            <td class="tabular">${s.duracion_min} min</td>
+            <td><span class="badge ${s.activo ? "badge-completada" : "badge-cancelada"}">${s.activo ? "Activo" : "Inactivo"}</span></td>
+            <td>
+              <button class="btn btn-ghost btn-sm" type="button" data-edit>Editar</button>
+              <button class="btn ${s.activo ? "btn-danger" : "btn-ok"} btn-sm" type="button" data-toggle>
+                ${s.activo ? "Desactivar" : "Activar"}
+              </button>
+            </td>
+          `;
+          tr.querySelector("[data-edit]").addEventListener("click", () => startEdit(s));
+          tr.querySelector("[data-toggle]").addEventListener("click", () => toggleServicio(s));
+          tbody.appendChild(tr);
+        });
+      } catch (err) {
+        showAlert(pageAlert, err.message, "error");
+      }
+    }
+
+    function startEdit(s) {
+      document.getElementById("formTitle").textContent = "Editar servicio";
+      document.getElementById("servicioId").value = s.id;
+      document.getElementById("nombre").value = s.nombre;
+      document.getElementById("precio").value = Number(s.precio);
+      document.getElementById("duracion").value = s.duracion_min;
+      document.getElementById("activo").checked = s.activo;
+      document.getElementById("cancelEditBtn").classList.remove("hidden");
+    }
+
+    function resetForm() {
+      document.getElementById("formTitle").textContent = "Agregar servicio";
+      document.getElementById("servicioId").value = "";
+      document.getElementById("servicioForm").reset();
+      document.getElementById("activo").checked = true;
+      document.getElementById("cancelEditBtn").classList.add("hidden");
+    }
+    document.getElementById("cancelEditBtn").addEventListener("click", resetForm);
+
+    document.getElementById("servicioForm").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      hideAlert(pageAlert);
+      const id = document.getElementById("servicioId").value;
+      const body = {
+        nombre: document.getElementById("nombre").value.trim(),
+        precio: Number(document.getElementById("precio").value),
+        duracion_min: Number(document.getElementById("duracion").value),
+        activo: document.getElementById("activo").checked,
+      };
+      try {
+        if (id) {
+          await apiRequest(`/servicios/${id}`, { method: "PUT", body: JSON.stringify(body) });
+          showAlert(pageAlert, "Servicio actualizado.", "ok");
+        } else {
+          if (currentUser?.rol === "ADMIN") {
+            body.barbero_id = Number(document.getElementById("barberoId").value);
+          }
+          await apiRequest("/servicios", { method: "POST", body: JSON.stringify(body) });
+          showAlert(pageAlert, "Servicio creado.", "ok");
+        }
+        resetForm();
+        loadServicios();
+      } catch (err) {
+        showAlert(pageAlert, err.message, "error");
+      }
+    });
+
+    async function toggleServicio(s) {
+      try {
+        await apiRequest(`/servicios/${s.id}`, {
+          method: "PUT",
+          body: JSON.stringify({ activo: !s.activo }),
+        });
+        loadServicios();
+      } catch (err) {
+        showAlert(pageAlert, err.message, "error");
+      }
+    }
+
+    init();
+  </script>
+</body>
+</html>

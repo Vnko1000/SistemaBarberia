@@ -1,1 +1,152 @@
-<!-- Panel admin: reportes, métricas y exportación -->
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Reportes · Panel JD Barber</title>
+  <link rel="stylesheet" href="/assets/css/styles.css" />
+</head>
+<body>
+  <main class="app-shell-wide">
+    <header class="topbar">
+      <a class="brand" href="/panel/agenda.html">
+        <span class="brand-mark" aria-hidden="true">
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none">
+            <path d="M5 6h4v9a3 3 0 0 1-3 3H5" stroke="#D4AF37" stroke-width="2" stroke-linecap="round"/>
+            <path d="M13 6h3a4 4 0 0 1 0 8h-3V6Z" stroke="#D4AF37" stroke-width="2" stroke-linejoin="round"/>
+          </svg>
+        </span>
+        <span>
+          <span class="brand-name">JD Barber</span>
+          <span class="brand-sub">Ingresos y reportes</span>
+        </span>
+      </a>
+      <nav class="nav-links">
+        <a class="btn btn-ghost btn-sm" href="/panel/agenda.html">Agenda</a>
+        <a class="btn btn-ghost btn-sm" href="/panel/servicios.html">Servicios</a>
+        <a class="btn btn-ghost btn-sm active" href="/panel/reportes.html">Reportes</a>
+        <button class="btn btn-ghost btn-sm" type="button" onclick="logout()">Salir</button>
+      </nav>
+    </header>
+
+    <div id="pageAlert" class="alert hidden"></div>
+
+    <section class="card">
+      <form id="filtroForm" class="toolbar" style="margin-bottom: 0;">
+        <div class="nav-links">
+          <div>
+            <label class="option-meta" for="fechaInicio">Desde</label>
+            <input class="input tabular" id="fechaInicio" type="date" required />
+          </div>
+          <div>
+            <label class="option-meta" for="fechaFin">Hasta</label>
+            <input class="input tabular" id="fechaFin" type="date" required />
+          </div>
+          <div class="hidden" id="adminBarberoWrap">
+            <label class="option-meta" for="barberoFilter">Barbero</label>
+            <select class="select" id="barberoFilter"></select>
+          </div>
+        </div>
+        <button class="btn btn-primary" type="submit">Consultar ingresos</button>
+      </form>
+    </section>
+
+    <section class="kpi-grid" style="margin-top: 16px;">
+      <div class="kpi-card">
+        <div class="kpi-label">Total ingresos (COMPLETADA)</div>
+        <div class="kpi-value tabular kpi-accent" id="rTotal">$0</div>
+      </div>
+      <div class="kpi-card">
+        <div class="kpi-label">Número de cortes</div>
+        <div class="kpi-value tabular" id="rCortes">0</div>
+      </div>
+      <div class="kpi-card">
+        <div class="kpi-label">Ticket promedio</div>
+        <div class="kpi-value tabular" id="rTicket">$0</div>
+      </div>
+    </section>
+
+    <section class="card">
+      <h2>Desglose por método de pago</h2>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Método</th>
+              <th>Cortes</th>
+              <th>Total</th>
+            </tr>
+          </thead>
+          <tbody id="desgloseBody">
+            <tr><td colspan="3" class="empty-state">Selecciona un rango de fechas y consulta.</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+  </main>
+
+  <script src="/assets/js/api.js"></script>
+  <script src="/assets/js/auth.js"></script>
+  <script>
+    const currentUser = requireAuth(["BARBERO", "ADMIN"]);
+    const pageAlert = document.getElementById("pageAlert");
+    const today = todayLocalISO();
+    const firstOfMonth = `${today.slice(0, 7)}-01`;
+    document.getElementById("fechaInicio").value = firstOfMonth;
+    document.getElementById("fechaFin").value = today;
+
+    async function init() {
+      if (currentUser?.rol === "ADMIN") {
+        document.getElementById("adminBarberoWrap").classList.remove("hidden");
+        const barberos = await apiRequest("/publico/barberos");
+        document.getElementById("barberoFilter").innerHTML =
+          `<option value="">Todos</option>` +
+          barberos.map((b) => `<option value="${b.id}">${b.nombre_artistico}</option>`).join("");
+      }
+      loadReport();
+    }
+
+    async function loadReport() {
+      hideAlert(pageAlert);
+      const fi = document.getElementById("fechaInicio").value;
+      const ff = document.getElementById("fechaFin").value;
+      const params = new URLSearchParams({ fecha_inicio: fi, fecha_fin: ff });
+      if (currentUser?.rol === "ADMIN") {
+        const bid = document.getElementById("barberoFilter").value;
+        if (bid) params.set("barbero_id", bid);
+      }
+      try {
+        const rep = await apiRequest(`/reportes/ingresos?${params.toString()}`);
+        document.getElementById("rTotal").textContent = formatCOP(rep.total_ingresos);
+        document.getElementById("rCortes").textContent = rep.numero_cortes;
+        document.getElementById("rTicket").textContent = formatCOP(rep.ticket_promedio);
+
+        const tbody = document.getElementById("desgloseBody");
+        if (!rep.desglose_metodo_pago.length) {
+          tbody.innerHTML = `<tr><td colspan="3" class="empty-state">No hay citas completadas en este rango.</td></tr>`;
+          return;
+        }
+        tbody.innerHTML = rep.desglose_metodo_pago
+          .map(
+            (d) => `
+              <tr>
+                <td><strong>${d.metodo_pago}</strong></td>
+                <td class="tabular">${d.cantidad}</td>
+                <td class="tabular" style="color:var(--accent); font-weight:600;">${formatCOP(d.total)}</td>
+              </tr>`
+          )
+          .join("");
+      } catch (err) {
+        showAlert(pageAlert, err.message, "error");
+      }
+    }
+
+    document.getElementById("filtroForm").addEventListener("submit", (e) => {
+      e.preventDefault();
+      loadReport();
+    });
+
+    init();
+  </script>
+</body>
+</html>

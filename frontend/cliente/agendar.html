@@ -1,1 +1,294 @@
-<!-- Página para agendar nueva cita (cliente) -->
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Agendar cita · JD Barber</title>
+  <link rel="stylesheet" href="/assets/css/styles.css" />
+</head>
+<body>
+  <main class="app-shell">
+    <header class="topbar">
+      <a class="brand" href="/cliente/agendar.html">
+        <span class="brand-mark" aria-hidden="true">
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none">
+            <path d="M5 6h4v9a3 3 0 0 1-3 3H5" stroke="#D4AF37" stroke-width="2" stroke-linecap="round"/>
+            <path d="M13 6h3a4 4 0 0 1 0 8h-3V6Z" stroke="#D4AF37" stroke-width="2" stroke-linejoin="round"/>
+          </svg>
+        </span>
+        <span>
+          <span class="brand-name">JD Barber</span>
+          <span class="brand-sub" id="userGreeting">Cliente</span>
+        </span>
+      </a>
+      <nav class="nav-links">
+        <a class="btn btn-ghost btn-sm" href="/cliente/mis-citas.html">Mis citas</a>
+        <button class="btn btn-ghost btn-sm" type="button" onclick="logout()">Salir</button>
+      </nav>
+    </header>
+
+    <div id="globalAlert" class="alert hidden"></div>
+
+    <section class="card">
+      <h2>1. Elige tu barbero</h2>
+      <p class="subtitle">Los turnos, servicios e historial se gestionan por barbero.</p>
+      <div id="barberosList" class="option-grid">
+        <div class="empty-state">Cargando barberos...</div>
+      </div>
+    </section>
+
+    <section class="card hidden" id="serviciosSection">
+      <h2>2. Elige el servicio</h2>
+      <div id="serviciosList" class="option-grid"></div>
+    </section>
+
+    <section class="card hidden" id="modalidadSection">
+      <h2>3. Modalidad</h2>
+      <div class="segmented">
+        <button type="button" class="option-card selected" id="btnLocal">
+          <span class="option-title">En el local</span>
+        </button>
+        <button type="button" class="option-card" id="btnDomicilio">
+          <span class="option-title">A domicilio</span>
+        </button>
+      </div>
+      <p id="domicilioHint" class="option-meta hidden" style="margin: 10px 0 0; color: var(--warn);">
+        Este barbero no tiene activo el servicio a domicilio en este momento.
+      </p>
+      <div class="field hidden" id="direccionField" style="margin-top: 12px; margin-bottom: 0;">
+        <label for="direccion">Dirección completa para el domicilio</label>
+        <input class="input" id="direccion" type="text" placeholder="Barrio, calle, número y referencia" />
+      </div>
+    </section>
+
+    <section class="card hidden" id="fechaSection">
+      <h2>4. Fecha y hora disponible</h2>
+      <div class="field">
+        <label for="fecha">Selecciona el día</label>
+        <input class="input tabular" id="fecha" type="date" />
+      </div>
+      <div id="slotsContainer" class="slots-grid"></div>
+      <p id="slotsEmpty" class="empty-state hidden">No hay horarios disponibles para esta fecha.</p>
+    </section>
+
+    <section class="card hidden" id="confirmSection">
+      <h2>5. Confirma tu reserva</h2>
+      <p class="subtitle">Tu cita nace <strong>confirmada</strong>. Pagas después del corte.</p>
+      <div class="summary-row"><span class="summary-label">Barbero</span><span class="summary-val" id="sumBarbero"></span></div>
+      <div class="summary-row"><span class="summary-label">Servicio</span><span class="summary-val" id="sumServicio"></span></div>
+      <div class="summary-row"><span class="summary-label">Modalidad</span><span class="summary-val" id="sumModalidad"></span></div>
+      <div class="summary-row"><span class="summary-label">Horario</span><span class="summary-val tabular" id="sumHorario"></span></div>
+      <div class="summary-row"><span class="summary-label">Total a pagar</span><span class="summary-val tabular" style="color: var(--accent);" id="sumPrecio"></span></div>
+      <div style="margin-top: 16px;">
+        <button class="btn btn-primary btn-block" id="confirmBtn" type="button">Confirmar cita</button>
+      </div>
+    </section>
+  </main>
+
+  <script src="/assets/js/api.js"></script>
+  <script src="/assets/js/auth.js"></script>
+  <script>
+    const currentUser = requireAuth(["CLIENTE"]);
+    if (currentUser) document.getElementById("userGreeting").textContent = currentUser.nombre;
+
+    const state = { barbero: null, servicio: null, esDomicilio: false, slot: null };
+    const globalAlert = document.getElementById("globalAlert");
+    const fechaInput = document.getElementById("fecha");
+    const todayIso = todayLocalISO();
+    fechaInput.min = todayIso;
+    fechaInput.value = todayIso;
+
+    async function loadBarberos() {
+      const container = document.getElementById("barberosList");
+      try {
+        const barberos = await apiRequest("/publico/barberos");
+        if (!barberos.length) {
+          container.innerHTML = `<div class="empty-state">No hay barberos activos en este momento.</div>`;
+          return;
+        }
+        container.innerHTML = "";
+        barberos.forEach((b) => {
+          const btn = document.createElement("button");
+          btn.type = "button";
+          btn.className = "option-card";
+          btn.innerHTML = `
+            <div>
+              <div class="option-title">${b.nombre_artistico}</div>
+              <div class="option-meta">${b.domicilio_activo ? "Local y domicilio" : "Solo en el local"}</div>
+            </div>
+            <span class="badge ${b.domicilio_activo ? "badge-gold" : "badge-cancelada"}">
+              ${b.domicilio_activo ? "Domicilio ON" : "Solo local"}
+            </span>
+          `;
+          btn.addEventListener("click", () => selectBarbero(b, btn));
+          container.appendChild(btn);
+        });
+      } catch (err) {
+        showAlert(globalAlert, err.message, "error");
+      }
+    }
+
+    async function selectBarbero(barbero, btnEl) {
+      hideAlert(globalAlert);
+      state.barbero = barbero;
+      state.servicio = null;
+      state.slot = null;
+      state.esDomicilio = false;
+
+      document.querySelectorAll("#barberosList .option-card").forEach((el) => el.classList.remove("selected"));
+      btnEl.classList.add("selected");
+
+      document.getElementById("serviciosSection").classList.remove("hidden");
+      document.getElementById("modalidadSection").classList.add("hidden");
+      document.getElementById("fechaSection").classList.add("hidden");
+      document.getElementById("confirmSection").classList.add("hidden");
+
+      const list = document.getElementById("serviciosList");
+      list.innerHTML = `<div class="empty-state">Cargando servicios...</div>`;
+
+      try {
+        const servicios = await apiRequest(`/publico/barberos/${barbero.id}/servicios`);
+        if (!servicios.length) {
+          list.innerHTML = `<div class="empty-state">Este barbero aún no tiene servicios activos.</div>`;
+          return;
+        }
+        list.innerHTML = "";
+        servicios.forEach((s) => {
+          const item = document.createElement("button");
+          item.type = "button";
+          item.className = "option-card";
+          item.innerHTML = `
+            <div>
+              <div class="option-title">${s.nombre}</div>
+              <div class="option-meta tabular">${s.duracion_min} min</div>
+            </div>
+            <div class="option-price tabular">${formatCOP(s.precio)}</div>
+          `;
+          item.addEventListener("click", () => selectServicio(s, item));
+          list.appendChild(item);
+        });
+      } catch (err) {
+        showAlert(globalAlert, err.message, "error");
+      }
+    }
+
+    function selectServicio(servicio, itemEl) {
+      state.servicio = servicio;
+      state.slot = null;
+
+      document.querySelectorAll("#serviciosList .option-card").forEach((el) => el.classList.remove("selected"));
+      itemEl.classList.add("selected");
+
+      const btnDom = document.getElementById("btnDomicilio");
+      const hint = document.getElementById("domicilioHint");
+      const canDom = Boolean(state.barbero?.domicilio_activo);
+      btnDom.disabled = !canDom;
+      hint.classList.toggle("hidden", canDom);
+      setModalidad(false);
+
+      document.getElementById("modalidadSection").classList.remove("hidden");
+      document.getElementById("fechaSection").classList.remove("hidden");
+      document.getElementById("confirmSection").classList.add("hidden");
+      loadSlots();
+    }
+
+    function setModalidad(esDomicilio) {
+      state.esDomicilio = esDomicilio;
+      document.getElementById("btnLocal").classList.toggle("selected", !esDomicilio);
+      document.getElementById("btnDomicilio").classList.toggle("selected", esDomicilio);
+      document.getElementById("direccionField").classList.toggle("hidden", !esDomicilio);
+      updateSummary();
+    }
+
+    document.getElementById("btnLocal").addEventListener("click", () => setModalidad(false));
+    document.getElementById("btnDomicilio").addEventListener("click", () => {
+      if (state.barbero?.domicilio_activo) setModalidad(true);
+    });
+    fechaInput.addEventListener("change", () => {
+      state.slot = null;
+      document.getElementById("confirmSection").classList.add("hidden");
+      loadSlots();
+    });
+
+    async function loadSlots() {
+      if (!state.barbero || !state.servicio || !fechaInput.value) return;
+      const container = document.getElementById("slotsContainer");
+      const empty = document.getElementById("slotsEmpty");
+      container.innerHTML = "";
+      empty.classList.add("hidden");
+
+      try {
+        const res = await apiRequest(
+          `/publico/barberos/${state.barbero.id}/disponibilidad?fecha=${encodeURIComponent(
+            fechaInput.value
+          )}&servicio_id=${state.servicio.id}`
+        );
+        state.barbero.domicilio_activo = res.domicilio_activo;
+        if (!res.slots.length) {
+          empty.classList.remove("hidden");
+          return;
+        }
+        res.slots.forEach((slot) => {
+          const b = document.createElement("button");
+          b.type = "button";
+          b.className = "slot-btn tabular";
+          b.textContent = slot.hora;
+          b.addEventListener("click", () => {
+            state.slot = slot;
+            document.querySelectorAll(".slot-btn").forEach((el) => el.classList.remove("selected"));
+            b.classList.add("selected");
+            updateSummary();
+            document.getElementById("confirmSection").classList.remove("hidden");
+          });
+          container.appendChild(b);
+        });
+      } catch (err) {
+        showAlert(globalAlert, err.message, "error");
+      }
+    }
+
+    function updateSummary() {
+      if (!state.barbero || !state.servicio || !state.slot) return;
+      document.getElementById("sumBarbero").textContent = state.barbero.nombre_artistico;
+      document.getElementById("sumServicio").textContent = state.servicio.nombre;
+      document.getElementById("sumModalidad").textContent = state.esDomicilio ? "A domicilio" : "En el local";
+      document.getElementById("sumHorario").textContent = `${fechaInput.value} · ${state.slot.hora}`;
+      document.getElementById("sumPrecio").textContent = formatCOP(state.servicio.precio);
+    }
+
+    document.getElementById("confirmBtn").addEventListener("click", async () => {
+      hideAlert(globalAlert);
+      const direccion = document.getElementById("direccion").value.trim();
+      if (state.esDomicilio && !direccion) {
+        showAlert(globalAlert, "Ingresa la dirección para el servicio a domicilio.", "warn");
+        return;
+      }
+      const btn = document.getElementById("confirmBtn");
+      btn.disabled = true;
+      btn.textContent = "Confirmando...";
+
+      try {
+        await apiRequest("/citas", {
+          method: "POST",
+          body: JSON.stringify({
+            barbero_id: state.barbero.id,
+            servicio_id: state.servicio.id,
+            fecha_hora: state.slot.inicio,
+            es_domicilio: state.esDomicilio,
+            direccion: state.esDomicilio ? direccion : null,
+          }),
+        });
+        window.location.href = "/cliente/mis-citas.html?created=1";
+      } catch (err) {
+        showAlert(globalAlert, err.message, "error");
+        if (err.status === 409) loadSlots();
+      } finally {
+        btn.disabled = false;
+        btn.textContent = "Confirmar cita";
+      }
+    });
+
+    loadBarberos();
+  </script>
+</body>
+</html>
